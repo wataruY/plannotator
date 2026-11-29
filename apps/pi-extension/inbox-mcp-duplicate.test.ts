@@ -44,6 +44,18 @@ describe("isInboxMcpCall", () => {
 		expect(isInboxMcpCall(namespaces, "mcp", { server: "plannotator-inbox", tool: "send_message" })).toBe(true);
 	});
 
+	test("the mcp proxy with no server reaches the Inbox by a prefixed or bare tool name", () => {
+		for (const tool of ["plannotator-inbox_send_message", "mcp__plannotator_inbox__read_thread", "submit_guide"]) {
+			expect(isInboxMcpCall(namespaces, "mcp", { tool })).toBe(true);
+		}
+		expect(isInboxMcpCall(namespaces, "mcp", { tool: "basic-memory_send_message" })).toBe(false);
+		expect(isInboxMcpCall(namespaces, "mcp", { tool: "write_note" })).toBe(false);
+	});
+
+	test("with no Inbox namespace nothing is an Inbox call", () => {
+		expect(isInboxMcpCall([], "mcp", { tool: "send_message" })).toBe(false);
+	});
+
 	test("another server, a proxy search with no server, and the plannotator_inbox tool itself are not", () => {
 		expect(isInboxMcpCall(namespaces, "mcp__basic_memory__send_message", {})).toBe(false);
 		expect(isInboxMcpCall(namespaces, "mcp__plannotator_inbox_other", {})).toBe(false);
@@ -97,7 +109,11 @@ function session(hasUI: boolean) {
 		rmSync(dataDir, { recursive: true, force: true });
 	});
 	const call = (toolName: string, input: unknown) => emit("tool_call", { toolName, input }).find((result) => result !== undefined) as { block?: boolean; reason?: string } | undefined;
-	return { emit, call, active: () => active, setActive };
+	// The person changing the active tools (/tools), not the extension.
+	const setTools = (tools: string[]) => {
+		active = [...tools];
+	};
+	return { emit, call, active: () => active, setActive, setTools };
 }
 
 describe("registerPiInbox with the Inbox also served over MCP", () => {
@@ -123,6 +139,14 @@ describe("registerPiInbox with the Inbox also served over MCP", () => {
 		expect(pi.call("mcp", { server: "basic-memory", tool: "write_note" })).toBeUndefined();
 		expect(pi.call("mcp", { search: "inbox" })).toBeUndefined();
 		expect(pi.call("plannotator_inbox", { action: "send_message", body: "Hi" })).toBeUndefined();
+	});
+
+	test("once plannotator_inbox leaves the active tools (/tools), the Inbox's MCP server is left alone", () => {
+		const pi = session(true);
+		pi.setTools(["read", "bash", "mcp", "mcp__plannotator_inbox"]);
+		pi.emit("before_agent_start", {});
+		expect(pi.active()).toEqual(["read", "bash", "mcp", "mcp__plannotator_inbox"]);
+		expect(pi.call("mcp__plannotator_inbox__send_message", { body: "Hi" })).toBeUndefined();
 	});
 
 	test("without a UI the tool is not active, and the Inbox's MCP server is left alone", () => {

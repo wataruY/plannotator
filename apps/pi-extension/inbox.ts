@@ -50,7 +50,7 @@ import {
 	inboxRegistryFileOf,
 	InboxWake,
 } from "./generated/inbox/agent-link.ts";
-import { INBOX_DESCRIBE_ACTION, inboxActionDetail, inboxAgentTool, inboxLeanAgentTool, type InboxReplyCommand, type InboxToolAction } from "./generated/inbox/connection.ts";
+import { INBOX_DESCRIBE_ACTION, inboxActionDetail, inboxAgentTool, inboxLeanAgentTool, INBOX_TOOL_ACTIONS, type InboxReplyCommand, type InboxToolAction } from "./generated/inbox/connection.ts";
 import { isInboxTurnedOn } from "./generated/inbox/turned-on.ts";
 import { releasePiSessionClaim, writePiSessionClaim } from "./generated/inbox/pi-session-claim.ts";
 import { isCtxAlive, resolveIdleDeliveryOptions } from "./current-pi-session.ts";
@@ -153,14 +153,22 @@ function inNamespaces(namespaces: readonly string[], name: string): boolean {
 
 /**
  * A call that reaches an Inbox MCP namespace: its stub, one of its tools, or
- * pi-mcp-adapter's `mcp` proxy aimed at its server (`plannotator-inbox` is
- * `mcp__plannotator_inbox`). A proxy call without a server (search, list) is not.
+ * pi-mcp-adapter's `mcp` proxy aimed at it. The proxy picks the server from
+ * `server` (`plannotator-inbox` is `mcp__plannotator_inbox`), else from the
+ * tool's name: prefixed (`plannotator-inbox_send_message`, the adapter's
+ * default, or the full `mcp__…` name) or an Inbox action's bare name, which
+ * reaches the Inbox unless another server has it too. A proxy call naming no
+ * tool (search, list) is not.
  */
 export function isInboxMcpCall(namespaces: readonly string[], toolName: unknown, input: unknown): boolean {
-	if (typeof toolName !== "string") return false;
+	if (typeof toolName !== "string" || namespaces.length === 0) return false;
 	if (toolName !== "mcp") return inNamespaces(namespaces, toolName);
-	const server = (input as { server?: unknown } | null | undefined)?.server;
-	return typeof server === "string" && server !== "" && namespaces.includes(`mcp__${server.replace(/-/g, "_")}`);
+	const { server, tool } = (input ?? {}) as { server?: unknown; tool?: unknown };
+	if (typeof server === "string" && server !== "") return namespaces.includes(`mcp__${server.replace(/-/g, "_")}`);
+	if (typeof tool !== "string" || tool === "") return false;
+	const name = tool.replace(/-/g, "_");
+	if ((INBOX_TOOL_ACTIONS as readonly string[]).includes(name)) return true;
+	return namespaces.some((namespace) => name.startsWith(`${namespace}_`) || name.startsWith(`${namespace.slice("mcp__".length)}_`));
 }
 
 /**
