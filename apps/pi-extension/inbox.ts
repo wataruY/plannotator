@@ -50,7 +50,7 @@ import {
 	inboxRegistryFileOf,
 	InboxWake,
 } from "./generated/inbox/agent-link.ts";
-import { INBOX_DESCRIBE_ACTION, inboxActionDetail, inboxAgentTool, inboxLeanAgentTool, type InboxReplyCommand } from "./generated/inbox/connection.ts";
+import { INBOX_DESCRIBE_ACTION, inboxActionDetail, inboxAgentTool, inboxLeanAgentTool, type InboxReplyCommand, type InboxToolAction } from "./generated/inbox/connection.ts";
 import { isInboxTurnedOn } from "./generated/inbox/turned-on.ts";
 import { releasePiSessionClaim, writePiSessionClaim } from "./generated/inbox/pi-session-claim.ts";
 import { isCtxAlive, resolveIdleDeliveryOptions } from "./current-pi-session.ts";
@@ -121,6 +121,44 @@ export function inboxUpdateNotice(
 	if (!loaded || !onDisk || onDisk === loaded || onDisk === alreadyTold) return null;
 	if (claim && !claim(onDisk)) return null;
 	return packageUpdatedMessage(loaded, onDisk, host);
+}
+
+/** Tools every Inbox's `/mcp` has offered since the first connection: together they tell it apart from other MCP servers. */
+const INBOX_MCP_SIGNATURE = ["send_message", "read_thread", "submit_guide", "get_guide_brief"] as const satisfies readonly InboxToolAction[];
+
+/**
+ * The MCP namespaces (pi-mcp-adapter: a `mcp__<server>` stub plus deferred
+ * `mcp__<server>__<tool>`s carrying `namespace.name`) that are this same
+ * Plannotator Inbox: their tool set holds INBOX_MCP_SIGNATURE. A Pi whose
+ * tools carry no `namespace` has none.
+ */
+export function inboxMcpNamespaces(tools: readonly { name: string; namespace?: { name?: unknown } }[]): string[] {
+	const members = new Map<string, Set<string>>();
+	for (const tool of tools) {
+		const namespace = tool.namespace?.name;
+		if (typeof namespace !== "string" || !tool.name.startsWith(`${namespace}__`)) continue;
+		const set = members.get(namespace) ?? new Set<string>();
+		set.add(tool.name.slice(namespace.length + 2));
+		members.set(namespace, set);
+	}
+	return [...members].filter(([, set]) => INBOX_MCP_SIGNATURE.every((action) => set.has(action))).map(([namespace]) => namespace);
+}
+
+/** A tool name that reaches one of `namespaces` directly: its stub or one of its tools. */
+function inNamespaces(namespaces: readonly string[], name: string): boolean {
+	return namespaces.some((namespace) => name === namespace || name.startsWith(`${namespace}__`));
+}
+
+/**
+ * A call that reaches an Inbox MCP namespace: its stub, one of its tools, or
+ * pi-mcp-adapter's `mcp` proxy aimed at its server (`plannotator-inbox` is
+ * `mcp__plannotator_inbox`). A proxy call without a server (search, list) is not.
+ */
+export function isInboxMcpCall(namespaces: readonly string[], toolName: unknown, input: unknown): boolean {
+	if (typeof toolName !== "string") return false;
+	if (toolName !== "mcp") return inNamespaces(namespaces, toolName);
+	const server = (input as { server?: unknown } | null | undefined)?.server;
+	return typeof server === "string" && server !== "" && namespaces.includes(`mcp__${server.replace(/-/g, "_")}`);
 }
 
 /**
