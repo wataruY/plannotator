@@ -55,7 +55,7 @@ test("the agent tool has no capability action: not in the contract's actions, th
 });
 
 test("the lean tool (inboxToolLean) stays small on every request, bundled list and everything on, and keeps every action", async () => {
-  for (const [tools, budget] of [[INBOX_DEFAULT_TOOLS, 2_000], [await servedWithEverythingOn(), 2_400]] as const) {
+  for (const [tools, budget] of [[INBOX_DEFAULT_TOOLS, 2_200], [await servedWithEverythingOn(), 2_600]] as const) {
     const lean = inboxLeanAgentTool(tools)!;
     expect(JSON.stringify(lean).length).toBeLessThan(budget);
     expect((lean.inputSchema.properties as Record<string, { enum?: string[] }>).action!.enum).toEqual([...tools.map((tool) => tool.name), INBOX_DESCRIBE_ACTION]);

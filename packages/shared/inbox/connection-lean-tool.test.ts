@@ -1,7 +1,7 @@
 /**
- * The lean `plannotator_inbox` tool (opt-in `inboxToolLean`) and its `describe`
+ * The lean `plannotator_inbox` tool (opt-in `inboxToolLean`) and its `fields`
  * answer. The failures this guards: an action the Inbox offers missing from the
- * lean tool (uncallable, or called blind), `describe` colliding with an Inbox
+ * lean tool (uncallable, or called blind), `fields` colliding with an Inbox
  * action, and a described field reading differently from the full tool's (its
  * own short words, Bro mode's line) so a lean session writes a different message.
  */
@@ -37,7 +37,7 @@ function fullField(tools: readonly InboxToolInfo[], field: string): string {
 }
 
 describe("inboxLeanAgentTool", () => {
-  test("names every action the Inbox offers, plus describe, under the same tool name, with the wake note", () => {
+  test("names every action the Inbox offers, plus fields, under the same tool name, with the wake note", () => {
     const lean = inboxLeanAgentTool(INBOX_DEFAULT_TOOLS)!;
     const names = INBOX_DEFAULT_TOOLS.map((tool) => tool.name);
     expect(lean.name).toBe(inboxAgentTool(INBOX_DEFAULT_TOOLS)!.name);
@@ -50,7 +50,7 @@ describe("inboxLeanAgentTool", () => {
     expect(inboxLeanAgentTool([])).toBeNull();
   });
 
-  test("describe is no Inbox action, so the host can always answer it itself", () => {
+  test("fields is no Inbox action, so the host can always answer it itself", () => {
     expect(INBOX_TOOL_ACTIONS as readonly string[]).not.toContain(INBOX_DESCRIBE_ACTION);
   });
 
@@ -101,3 +101,10 @@ describe("inboxActionDetail", () => {
     expect(inboxActionDetail(INBOX_DEFAULT_TOOLS, INBOX_DESCRIBE_ACTION)).toBeNull();
   });
 });
+
+describe("the lean tool's question line", () => {
+  test("a model that skips `fields` still sees how to ask a decision as a card", () => {
+    const lean = inboxLeanAgentTool(INBOX_DEFAULT_TOOLS)!
+    for (const part of [":::question", "- [ ] <choice>", "Recommended: <choice>", "`:::`"]) expect(lean.description).toContain(part)
+  })
+})

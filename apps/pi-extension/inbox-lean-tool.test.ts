@@ -1,6 +1,6 @@
 /**
  * The lean `plannotator_inbox` tool on Pi (`inboxToolLean`), with a fake Pi and
- * a fake connection: the failures this guards are a `describe` call reaching the
+ * a fake connection: the failures this guards are a `fields` call reaching the
  * Inbox (which has no such action) or answering nothing useful, and the lean
  * switch changing what an ordinary call does. The real Pi and Inbox proof is in
  * inbox.test.ts ("inboxToolLean").
@@ -55,17 +55,17 @@ describe("registerPiInbox with the lean tool", () => {
 		expect(registered(false).tool.parameters).toEqual(inboxAgentTool(TOOLS)!.inputSchema);
 	});
 
-	test("describe answers the action's fields from Pi and never calls the Inbox", async () => {
+	test("fields answers the action's fields from Pi and never calls the Inbox", async () => {
 		const { calls, call } = registered(true);
-		const result = await call({ action: "describe", of: "send_message" });
+		const result = await call({ action: "fields", of: "send_message" });
 		expect(result.content[0]!.text).toContain("- body (required) ");
 		expect(result.content[0]!.text).toContain("The message, markdown.");
 		expect(calls).toEqual([]);
 	});
 
-	test("describe with no or an unknown `of` is an error that lists the actions, and still calls nothing", async () => {
+	test("fields with no or an unknown `of` is an error that lists the actions, and still calls nothing", async () => {
 		const { calls, call } = registered(true);
-		for (const params of [{ action: "describe" }, { action: "describe", of: "nope" }]) {
+		for (const params of [{ action: "fields" }, { action: "fields", of: "nope" }]) {
 			await expect(call(params)).rejects.toThrow("send_message, read_thread");
 		}
 		expect(calls).toEqual([]);

@@ -263,7 +263,7 @@ describe.skipIf(!piRuns)("Pi ↔ Plannotator Inbox (the real Pi in RPC mode, a r
 			askingScript((request) => {
 				const last = lastMessage(request);
 				if (last.role === "user" && last.text === "Describe, then ask the person.") {
-					return { toolCall: { name: "plannotator_inbox", arguments: { action: "describe", of: "send_message" } } };
+					return { toolCall: { name: "plannotator_inbox", arguments: { action: "fields", of: "send_message" } } };
 				}
 				if (last.role === "tool" && last.text.includes("send_message: ")) {
 					return { toolCall: { name: "plannotator_inbox", arguments: { action: "send_message", body: QUESTION } } };
@@ -280,7 +280,7 @@ describe.skipIf(!piRuns)("Pi ↔ Plannotator Inbox (the real Pi in RPC mode, a r
 		const tool = sent.toolDefinitions.find((definition) => definition.name === "plannotator_inbox")!;
 		const parameters = tool.parameters as { properties: Record<string, { enum?: string[] }>; required?: string[] };
 		expect(Object.keys(parameters.properties)).toEqual(["action", "of"]);
-		expect(parameters.properties.action!.enum).toContain("describe");
+		expect(parameters.properties.action!.enum).toContain("fields");
 		expect(parameters.properties.action!.enum).toContain("send_message");
 		expect(sent.toolBytes.plannotator_inbox).toBeLessThan(2_500);
 		const results = m.requests.map((request) => lastMessage(request)).filter((last) => last.role === "tool");

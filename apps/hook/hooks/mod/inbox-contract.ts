@@ -901,7 +901,11 @@ function agentRequires(tool: InboxToolInfo, name: string): boolean {
  * The lean agent tool's own action (opt-in, `inboxToolLean`): answered by the
  * host itself with one action's fields (inboxActionDetail), never sent to the Inbox.
  */
-export const INBOX_DESCRIBE_ACTION = 'describe'
+export const INBOX_DESCRIBE_ACTION = 'fields'
+
+/** The lean tool's one line on the question block, so a send that skipped the action's fields still asks as a card. */
+export const INBOX_LEAN_QUESTION_LINE =
+  'Ask a decision in `body` as a block: `:::question`, the question on one line, one `- [ ] <choice>` line per choice, `Recommended: <choice>`, then `:::`.'
 
 /**
  * The agent tool for a host that sends every tool's full definition with each
@@ -919,7 +923,8 @@ export function inboxLeanAgentTool(
   const names = tools.map((tool) => tool.name)
   const description = [
     `The Plannotator Inbox on this machine: message the person, get their answer later; nothing blocks. ${INBOX_USE_RULE} ${INBOX_THREAD_RULE}`,
-    `Set \`action\` to a tool below, with its fields (\`?\`: optional). Before an action's first use in this session, call action "${INBOX_DESCRIBE_ACTION}" with \`of\` naming it, for its fields and rules.`,
+    `Set \`action\` to a tool below, with its fields (\`?\`: optional). Before an action's first use in this session, call this tool with action "${INBOX_DESCRIBE_ACTION}" and \`of\` naming the action, for its fields and rules.`,
+    INBOX_LEAN_QUESTION_LINE,
     '',
     ...tools.map((tool) => `- ${tool.name}(${agentFieldsOf(tool).map(([name]) => (agentRequires(tool, name) ? name : `${name}?`)).join(', ')})`),
     ...(options.wakes === false ? [] : ['', INBOX_TOOL_WAKE_NOTE]),

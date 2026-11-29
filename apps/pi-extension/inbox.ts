@@ -17,7 +17,7 @@
  * interactive UI, never touched again: the tool list is part of the prompt
  * prefix. A print/JSON run has it inactive (nothing could wake that session).
  * With `inboxToolLean` (PLANNOTATOR_INBOX_TOOL_LEAN), decided with the tool,
- * it is the lean one (`inboxLeanAgentTool`), whose `describe` is answered here.
+ * it is the lean one (`inboxLeanAgentTool`), whose `fields` is answered here.
  *
  * The wake: a reply waits here until the session is idle (`ctx.isIdle()`, no
  * queued messages, no "Ask this session" question running, and the last run
@@ -435,11 +435,11 @@ export function registerPiInbox(pi: InboxPi, connection: InboxAgentConnection, o
 		...NOT_ACTIVE_ON_REGISTRATION,
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
 			wake?.touch();
-			// The lean tool's describe is answered here: the Inbox has no such action.
+			// The lean tool's `fields` action is answered here: the Inbox has no such action.
 			if (options.lean && (params as { action?: unknown }).action === INBOX_DESCRIBE_ACTION) {
 				const of = (params as { of?: unknown }).of;
 				const detail = typeof of === "string" ? inboxActionDetail(connection.tools, of) : null;
-				if (detail === null) throw new Error(`Invalid plannotator_inbox call: describe takes \`of\`, one of ${connection.tools.map((tool) => tool.name).join(", ")}.`);
+				if (detail === null) throw new Error(`Invalid plannotator_inbox call: fields takes \`of\`, one of ${connection.tools.map((tool) => tool.name).join(", ")}.`);
 				return { content: [{ type: "text", text: detail }], details: {} };
 			}
 			const result = await connection.callTool(params, { sessionId: ctx.sessionManager.getSessionId(), cwd: ctx.cwd, wakes: wake !== null });
