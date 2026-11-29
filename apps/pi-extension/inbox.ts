@@ -87,6 +87,8 @@ const NOT_ACTIVE_ON_REGISTRATION = { defaultActive: false } as const;
 
 type InboxPi = Pick<ExtensionAPI, "registerTool" | "sendUserMessage" | "getActiveTools" | "setActiveTools"> & {
 	on(event: string, handler: (event: any, ctx?: any) => unknown): unknown;
+	/** Every Pi this extension supports has it; optional so a host without it (and the test fakes) simply finds no MCP duplicate. */
+	getAllTools?: () => readonly unknown[];
 };
 
 /** OMP keeps the extension instance and emits a switch when it replaces the session. */
@@ -563,9 +565,41 @@ export function registerPiInbox(pi: InboxPi, connection: InboxAgentConnection, o
 		},
 	};
 
+	/**
+	 * The Inbox reached as an MCP server (inboxMcpNamespaces), while the tool is active: that path files
+	 * nothing under the session and never wakes it, so the model sees only `plannotator_inbox`.
+	 */
+	const mcpDuplicates = (): string[] => {
+		if (!toolActive || !pi.getActiveTools().includes(spec.name)) return [];
+		try {
+			const tools = (pi.getAllTools?.() ?? []).filter((tool): tool is { name: string; namespace?: { name?: unknown } } => typeof (tool as { name?: unknown } | null)?.name === "string");
+			return inboxMcpNamespaces(tools);
+		} catch {
+			return [];
+		}
+	};
+
 	// Before each bash call: the session's project for the commands it runs (exportPiSessionProject).
-	pi.on("tool_call", (event: { toolName?: unknown } | undefined, callCtx: ExtensionContext) => {
+	// A call to the Inbox's MCP server is turned back to the tool.
+	pi.on("tool_call", (event: { toolName?: unknown; input?: unknown } | undefined, callCtx: ExtensionContext) => {
 		if (event?.toolName === "bash") exportPiSessionProject(process.env, callCtx);
+		else if (isInboxMcpCall(mcpDuplicates(), event?.toolName, event?.input)) {
+			return {
+				block: true,
+				reason: `This MCP server is the Plannotator Inbox. Call the ${spec.name} tool instead: it files the message under this session and wakes the session when the person replies.`,
+			};
+		}
+		return undefined;
+	});
+
+	// Hidden before each prompt (pi-mcp-adapter may connect a server at any time), the active list changed only when it must.
+	pi.on("before_agent_start", () => {
+		const namespaces = mcpDuplicates();
+		if (namespaces.length === 0) return undefined;
+		const active = pi.getActiveTools();
+		const kept = active.filter((tool) => !inNamespaces(namespaces, tool));
+		if (kept.length !== active.length) pi.setActiveTools(kept);
+		return undefined;
 	});
 
 	onInboxSessionChange(pi, (_event, startCtx) => {
