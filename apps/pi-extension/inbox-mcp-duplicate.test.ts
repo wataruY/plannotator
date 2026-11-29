@@ -10,7 +10,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { InboxAgentConnection } from "./generated/inbox/agent-link.ts";
-import { inboxMcpNamespaces, isInboxMcpCall, registerPiInbox } from "./inbox.ts";
+import { callsToolThrough, inboxMcpNamespaces, isInboxMcpCall, registerPiInbox } from "./inbox.ts";
 
 /** What pi-mcp-adapter puts in `pi.getAllTools()` for one server: its stub and its deferred tools. */
 function mcpServer(namespace: string, actions: string[]) {
@@ -160,5 +160,14 @@ describe("registerPiInbox with the Inbox also served over MCP", () => {
 		expect(pi.active()).toContain("mcp__plannotator_inbox");
 		expect(pi.call("mcp__plannotator_inbox__send_message", { body: "Hi" })).toBeUndefined();
 		expect(pi.call("mcp", { server: "plannotator-inbox", tool: "send_message" })).toBeUndefined();
+	});
+});
+
+describe("callsToolThrough", () => {
+	test("another tool asked to run plannotator_inbox by name is a misrouted call; the tool itself and other names are not", () => {
+		expect(callsToolThrough("plannotator_inbox", "mcp__local_mcp", { server: "local-mcp", tool: "plannotator_inbox", args: {} })).toBe(true);
+		expect(callsToolThrough("plannotator_inbox", "mcp", { tool: "plannotator_inbox" })).toBe(true);
+		expect(callsToolThrough("plannotator_inbox", "plannotator_inbox", { action: "send_message", tool: "plannotator_inbox" })).toBe(false);
+		expect(callsToolThrough("plannotator_inbox", "mcp", { tool: "write_note" })).toBe(false);
 	});
 });

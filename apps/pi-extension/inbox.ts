@@ -174,6 +174,16 @@ export function isInboxMcpCall(namespaces: readonly string[], toolName: unknown,
 }
 
 /**
+ * Another tool asked to run `toolName` by name (`{ tool: "plannotator_inbox" }`
+ * to an MCP proxy or namespace stub): a local model routed the tool that way.
+ */
+export function callsToolThrough(toolName: string, calledName: unknown, input: unknown): boolean {
+	if (calledName === toolName || typeof calledName !== "string") return false;
+	const { tool } = (input ?? {}) as { tool?: unknown };
+	return tool === toolName;
+}
+
+/**
  * The editor without `text` (Pi joins restored queued messages and the draft
  * with a blank line): the joint closes up, the person's own words stay.
  */
@@ -597,6 +607,12 @@ export function registerPiInbox(pi: InboxPi, connection: InboxAgentConnection, o
 			return {
 				block: true,
 				reason: `This MCP server is the Plannotator Inbox. Call the ${spec.name} tool instead: it files the message under this session and wakes the session when the person replies.`,
+			};
+		}
+		else if (toolActive && callsToolThrough(spec.name, event?.toolName, event?.input)) {
+			return {
+				block: true,
+				reason: `${spec.name} is a tool of its own, not an MCP server tool: call ${spec.name} directly.`,
 			};
 		}
 		return undefined;
