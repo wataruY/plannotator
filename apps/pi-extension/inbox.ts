@@ -162,9 +162,11 @@ function inNamespaces(namespaces: readonly string[], name: string): boolean {
  */
 export function isInboxMcpCall(namespaces: readonly string[], toolName: unknown, input: unknown): boolean {
 	if (typeof toolName !== "string" || namespaces.length === 0) return false;
-	if (toolName !== "mcp") return inNamespaces(namespaces, toolName);
 	const { server, tool } = (input ?? {}) as { server?: unknown; tool?: unknown };
-	if (typeof server === "string" && server !== "") return namespaces.includes(`mcp__${server.replace(/-/g, "_")}`);
+	// Any tool aimed at the Inbox by `server` (a local model sent it to another server's namespace stub).
+	if (typeof server === "string" && namespaces.includes(`mcp__${server.replace(/-/g, "_")}`)) return true;
+	if (toolName !== "mcp") return inNamespaces(namespaces, toolName);
+	if (typeof server === "string" && server !== "") return false;
 	if (typeof tool !== "string" || tool === "") return false;
 	const name = tool.replace(/-/g, "_");
 	if ((INBOX_TOOL_ACTIONS as readonly string[]).includes(name)) return true;

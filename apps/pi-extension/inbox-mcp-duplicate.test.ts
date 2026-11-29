@@ -42,6 +42,8 @@ describe("isInboxMcpCall", () => {
 		expect(isInboxMcpCall(namespaces, "mcp__plannotator_inbox", {})).toBe(true);
 		expect(isInboxMcpCall(namespaces, "mcp__plannotator_inbox__send_message", { body: "Hi" })).toBe(true);
 		expect(isInboxMcpCall(namespaces, "mcp", { server: "plannotator-inbox", tool: "send_message" })).toBe(true);
+		// Another server's namespace stub aimed at the Inbox by `server` (a local model did this).
+		expect(isInboxMcpCall(namespaces, "mcp__local_mcp", { server: "plannotator-inbox", tool: "send_message" })).toBe(true);
 	});
 
 	test("the mcp proxy with no server reaches the Inbox by a prefixed or bare tool name", () => {
@@ -58,6 +60,8 @@ describe("isInboxMcpCall", () => {
 
 	test("another server, a proxy search with no server, and the plannotator_inbox tool itself are not", () => {
 		expect(isInboxMcpCall(namespaces, "mcp__basic_memory__send_message", {})).toBe(false);
+		// Another server's namespace stub aimed at its own server is not the Inbox.
+		expect(isInboxMcpCall(namespaces, "mcp__local_mcp", { server: "local-mcp", tool: "send_message" })).toBe(false);
 		expect(isInboxMcpCall(namespaces, "mcp__plannotator_inbox_other", {})).toBe(false);
 		expect(isInboxMcpCall(namespaces, "mcp", { server: "basic-memory", tool: "send_message" })).toBe(false);
 		expect(isInboxMcpCall(namespaces, "mcp", { search: "inbox" })).toBe(false);
