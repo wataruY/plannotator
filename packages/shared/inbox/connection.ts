@@ -878,6 +878,23 @@ export function inboxReminderFor(custom: string | null | undefined, toolName: st
 }
 
 /**
+ * The fields an agent sets on one Inbox tool (none the connection fills, but
+ * `project_path`), each as the agent tool describes it: the Inbox's schema
+ * with the agent tool's own words where the Inbox's are long.
+ */
+function agentFieldsOf(tool: InboxToolInfo): [string, Record<string, unknown>][] {
+  return Object.entries(propertiesOf(tool)).flatMap(([name, schema]): [string, Record<string, unknown>][] => {
+    if ((isFilled(name) && name !== INBOX_AGENT_PROJECT_PATH) || name === 'action') return []
+    // Optional, and described for the agent: the Inbox's own text is about the fill.
+    if (name === INBOX_AGENT_PROJECT_PATH) return [[name, { type: 'string', description: INBOX_AGENT_PROJECT_PATH_DESCRIPTION }]]
+    const own = INBOX_AGENT_FIELD_DESCRIPTIONS[tool.name]?.[name]
+    const served = typeof schema.description === 'string' ? schema.description : ''
+    // The running Inbox says Bro mode is on by carrying the line in the field these words stand in for.
+    return [[name, { ...schema, description: (own === undefined ? served : served.includes(INBOX_BRO_LINE) ? inboxBodyWithBro(own) : own).trim() }]]
+  })
+}
+
+/**
  * The agent tool: name, description and input schema, built from the Inbox's
  * own tools. Null when it offers none. `wakes: false` for a host that cannot
  * deliver a reply as a turn (OpenCode 1): the description then says nothing
@@ -903,24 +920,14 @@ export function inboxAgentTool(
   }
   const usedBy = new Map<string, string[]>()
   for (const tool of tools) {
-    for (const [name, schema] of Object.entries(propertiesOf(tool))) {
-      if ((isFilled(name) && name !== INBOX_AGENT_PROJECT_PATH) || name === 'action') continue
+    for (const [name, schema] of agentFieldsOf(tool)) {
       const users = usedBy.get(name)
       if (users) {
         users.push(tool.name)
         continue
       }
       usedBy.set(name, [tool.name])
-      if (name === INBOX_AGENT_PROJECT_PATH) {
-        // Optional, and described for the agent: the Inbox's own text is about the fill.
-        properties[name] = { type: 'string', description: INBOX_AGENT_PROJECT_PATH_DESCRIPTION }
-        continue
-      }
-      // The agent tool's own short words where the Inbox's are long; the rest is the Inbox's.
-      const own = INBOX_AGENT_FIELD_DESCRIPTIONS[tool.name]?.[name]
-      const served = typeof schema.description === 'string' ? schema.description : ''
-      // The running Inbox says Bro mode is on by carrying the line in the field these words stand in for.
-      properties[name] = { ...schema, description: (own === undefined ? served : served.includes(INBOX_BRO_LINE) ? inboxBodyWithBro(own) : own).trim() }
+      properties[name] = schema
     }
   }
   for (const [name, users] of usedBy) {
@@ -928,6 +935,70 @@ export function inboxAgentTool(
     properties[name] = { ...schema, description: `(${users.join(', ')}) ${schema.description}`.trim() }
   }
   return { name: INBOX_TOOL_NAME, description, inputSchema: { type: 'object', properties, required: ['action'], additionalProperties: false } }
+}
+
+/** Whether the agent must set `name` on `tool`: the Inbox requires it and the connection does not fill it. */
+function agentRequires(tool: InboxToolInfo, name: string): boolean {
+  return Array.isArray(tool.inputSchema.required) && tool.inputSchema.required.includes(name) && name !== INBOX_AGENT_PROJECT_PATH
+}
+
+/**
+ * The lean agent tool's own action (opt-in, `inboxToolLean`): answered by the
+ * host itself with one action's fields (inboxActionDetail), never sent to the Inbox.
+ */
+export const INBOX_DESCRIBE_ACTION = 'describe'
+
+/**
+ * The agent tool for a host that sends every tool's full definition with each
+ * request and opted into the lean form: the same name and actions, each with
+ * only its field names (`?` marks an optional one), and a `describe` action
+ * that answers one action's full fields on demand (inboxActionDetail). The
+ * schema names the actions only: the connection checks each call's fields
+ * against the Inbox's own tool. Null when the Inbox offers no tool.
+ */
+export function inboxLeanAgentTool(
+  tools: readonly InboxToolInfo[],
+  options: { wakes?: boolean } = {},
+): { name: string; description: string; inputSchema: Record<string, unknown> } | null {
+  if (tools.length === 0) return null
+  const names = tools.map((tool) => tool.name)
+  const description = [
+    `The Plannotator Inbox on this machine: message the person, get their answer later; nothing blocks. ${INBOX_USE_RULE} ${INBOX_THREAD_RULE}`,
+    `Set \`action\` to a tool below, with its fields (\`?\`: optional). Before an action's first use in this session, call action "${INBOX_DESCRIBE_ACTION}" with \`of\` naming it, for its fields and rules.`,
+    '',
+    ...tools.map((tool) => `- ${tool.name}(${agentFieldsOf(tool).map(([name]) => (agentRequires(tool, name) ? name : `${name}?`)).join(', ')})`),
+    ...(options.wakes === false ? [] : ['', INBOX_TOOL_WAKE_NOTE]),
+  ].join('\n')
+  const inputSchema = {
+    type: 'object',
+    properties: {
+      action: { type: 'string', enum: [...names, INBOX_DESCRIBE_ACTION] },
+      of: { type: 'string', enum: names, description: 'The action to describe.' },
+    },
+    required: ['action'],
+    additionalProperties: true,
+  }
+  return { name: INBOX_TOOL_NAME, description, inputSchema }
+}
+
+/**
+ * One action's full guidance for the lean agent tool's `describe`: the rules
+ * the full tool leads with, the action's line, and each field with its schema
+ * and the very description the full tool gives it (Bro mode included). Null
+ * for an action the Inbox does not offer.
+ */
+export function inboxActionDetail(tools: readonly InboxToolInfo[], action: string): string | null {
+  const tool = tools.find((candidate) => candidate.name === action)
+  if (!tool) return null
+  const fields = agentFieldsOf(tool).map(
+    ([name, { description, ...schema }]) => `- ${name} (${agentRequires(tool, name) ? 'required' : 'optional'}) ${JSON.stringify(schema)}${description ? `: ${description}` : ''}`,
+  )
+  return [
+    INBOX_AGENT_RULES,
+    '',
+    `${tool.name}: ${INBOX_AGENT_ACTION_LEADS[tool.name] ?? leadOf(tool.description)}`,
+    ...(fields.length > 0 ? ['', 'Fields:', ...fields] : []),
+  ].join('\n')
 }
 
 /**

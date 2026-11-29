@@ -8,7 +8,7 @@
  */
 import { expect, test } from "bun:test";
 import { McpServer, createMcpHandler } from "@modelcontextprotocol/server";
-import { inboxAgentTool, INBOX_TOOL_ACTIONS, INBOX_TOOL_HELP_NOTE, type InboxToolInfo } from "@plannotator/shared/inbox/connection";
+import { inboxAgentTool, inboxLeanAgentTool, INBOX_DESCRIBE_ACTION, INBOX_TOOL_ACTIONS, INBOX_TOOL_HELP_NOTE, type InboxToolInfo } from "@plannotator/shared/inbox/connection";
 import { inboxAgentTool as modAgentTool, INBOX_TOOL_ACTIONS as MOD_TOOL_ACTIONS } from "../../apps/hook/hooks/mod/inbox-contract";
 import { INBOX_MCP_TOOLS } from "./inbox-mcp";
 import { INBOX_DEFAULT_TOOLS } from "../../apps/hook/hooks/mod/inbox-default-tools";
@@ -52,4 +52,13 @@ test("with the Board, the Checklist and Routines on, the agent tool's descriptio
 
 test("the agent tool has no capability action: not in the contract's actions, the bundled list or the Inbox's tools", () => {
   for (const actions of [INBOX_TOOL_ACTIONS, MOD_TOOL_ACTIONS, INBOX_MCP_TOOLS, INBOX_DEFAULT_TOOLS.map((tool) => tool.name)]) expect(actions).not.toContain("capability");
+});
+
+test("the lean tool (inboxToolLean) stays small on every request, bundled list and everything on, and keeps every action", async () => {
+  for (const [tools, budget] of [[INBOX_DEFAULT_TOOLS, 2_000], [await servedWithEverythingOn(), 2_400]] as const) {
+    const lean = inboxLeanAgentTool(tools)!;
+    expect(JSON.stringify(lean).length).toBeLessThan(budget);
+    expect((lean.inputSchema.properties as Record<string, { enum?: string[] }>).action!.enum).toEqual([...tools.map((tool) => tool.name), INBOX_DESCRIBE_ACTION]);
+    for (const tool of tools) expect(lean.description).toContain(`- ${tool.name}(`);
+  }
 });
