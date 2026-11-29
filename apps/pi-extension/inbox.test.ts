@@ -257,6 +257,43 @@ describe.skipIf(!piRuns)("Pi ↔ Plannotator Inbox (the real Pi in RPC mode, a r
 		w.proof(`Inbox running, switch on for pi: plannotator_inbox sent to the model with actions ${JSON.stringify(actions)}\n\n${tool.description}`);
 	}, 120_000);
 
+	test("inboxToolLean: Pi sends the lean tool; describe is answered in Pi without the Inbox; a real action still reaches the Inbox", async () => {
+		const w = world("01b-lean-tool");
+		const m = model(
+			askingScript((request) => {
+				const last = lastMessage(request);
+				if (last.role === "user" && last.text === "Describe, then ask the person.") {
+					return { toolCall: { name: "plannotator_inbox", arguments: { action: "describe", of: "send_message" } } };
+				}
+				if (last.role === "tool" && last.text.includes("send_message: ")) {
+					return { toolCall: { name: "plannotator_inbox", arguments: { action: "send_message", body: QUESTION } } };
+				}
+				return null;
+			}),
+		);
+		startInbox(w);
+		mkdirSync(w.dataDir, { recursive: true });
+		writeFileSync(join(w.dataDir, "config.json"), JSON.stringify({ inboxTool: { pi: true }, inboxToolLean: { pi: true } }));
+		const pi = await openPi(w, m);
+		await ask(pi, "Describe, then ask the person.");
+		const sent = m.requests.at(-1)!;
+		const tool = sent.toolDefinitions.find((definition) => definition.name === "plannotator_inbox")!;
+		const parameters = tool.parameters as { properties: Record<string, { enum?: string[] }>; required?: string[] };
+		expect(Object.keys(parameters.properties)).toEqual(["action", "of"]);
+		expect(parameters.properties.action!.enum).toContain("describe");
+		expect(parameters.properties.action!.enum).toContain("send_message");
+		expect(sent.toolBytes.plannotator_inbox).toBeLessThan(2_500);
+		const results = m.requests.map((request) => lastMessage(request)).filter((last) => last.role === "tool");
+		const detail = results.find((result) => result.text.includes("send_message: "))!;
+		expect(detail.text).toContain("- body (required) ");
+		expect(detail.text).toContain(":::question");
+		// Then the real call: it lands in a thread, the only one, so describe never reached the Inbox.
+		const message = sentFrom(m);
+		expect((await thread(w, message.thread_id)).messages.length).toBe(1);
+		expect((await listedThreads(w)).length).toBe(1);
+		w.proof(`lean plannotator_inbox as Pi sent it (${sent.toolBytes.plannotator_inbox} bytes):\n${tool.description}\n\ndescribe send_message answered:\n${detail.text}`);
+	}, 120_000);
+
 	test("a long thread read through the tool reaches the model as a windowed transcript, text alone (no JSON after it); search answers one line per message", async () => {
 		const w = world("01c-long-thread");
 		let threadId = "";

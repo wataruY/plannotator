@@ -16,6 +16,8 @@
  * (Pi 0.99+), and made active by the first `session_start` with an
  * interactive UI, never touched again: the tool list is part of the prompt
  * prefix. A print/JSON run has it inactive (nothing could wake that session).
+ * With `inboxToolLean` (PLANNOTATOR_INBOX_TOOL_LEAN), decided with the tool,
+ * it is the lean one (`inboxLeanAgentTool`), whose `describe` is answered here.
  *
  * The wake: a reply waits here until the session is idle (`ctx.isIdle()`, no
  * queued messages, no "Ask this session" question running, and the last run
@@ -40,7 +42,7 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { randomUUID } from "node:crypto";
 import { closeSync, existsSync, openSync, readSync } from "node:fs";
-import { loadConfig, resolveInboxReminder, resolveInboxReminderText, resolveInboxTool } from "./generated/config.ts";
+import { loadConfig, resolveInboxReminder, resolveInboxReminderText, resolveInboxTool, resolveInboxToolLean } from "./generated/config.ts";
 import { getPlannotatorDataDir } from "./generated/data-dir.ts";
 import {
 	discoverInboxTools,
@@ -48,7 +50,7 @@ import {
 	inboxRegistryFileOf,
 	InboxWake,
 } from "./generated/inbox/agent-link.ts";
-import { inboxAgentTool, type InboxReplyCommand } from "./generated/inbox/connection.ts";
+import { INBOX_DESCRIBE_ACTION, inboxActionDetail, inboxAgentTool, inboxLeanAgentTool, type InboxReplyCommand } from "./generated/inbox/connection.ts";
 import { isInboxTurnedOn } from "./generated/inbox/turned-on.ts";
 import { releasePiSessionClaim, writePiSessionClaim } from "./generated/inbox/pi-session-claim.ts";
 import { isCtxAlive, resolveIdleDeliveryOptions } from "./current-pi-session.ts";
@@ -185,12 +187,13 @@ export function setupPiInbox(pi: InboxPi, options: PiInboxOptions): Promise<void
 	// the line (the person's own from config.json prompts.inbox, else
 	// INBOX_REMINDER_TEXT), or null when the reminder is off.
 	const reminder = resolveInboxReminder(config, process.env, "pi") ? resolveInboxReminderText(config, "pi") : null;
+	const lean = resolveInboxToolLean(config, process.env, "pi");
 	return discoverInboxTools(dataDir).then((tools) => {
 		if (!tools) return;
 		registerPiInbox(
 			pi,
 			new InboxAgentConnection({ dataDir, host: PI_INBOX_HOST, agentName: PI_INBOX_AGENT_NAME, tools }),
-			{ ...options, reminder },
+			{ ...options, reminder, lean },
 		);
 	});
 }
@@ -370,8 +373,8 @@ function piHandoffLineOf(ctx: ExtensionContext, sessionId: string): string[] {
 }
 
 /** Exported for the tests. */
-export function registerPiInbox(pi: InboxPi, connection: InboxAgentConnection, options: PiInboxOptions & { reminder: string | null }): void {
-	const spec = inboxAgentTool(connection.tools);
+export function registerPiInbox(pi: InboxPi, connection: InboxAgentConnection, options: PiInboxOptions & { reminder: string | null; lean?: boolean }): void {
+	const spec = options.lean ? inboxLeanAgentTool(connection.tools) : inboxAgentTool(connection.tools);
 	const ohMyPi = detectPiHost(pi) === "oh-my-pi";
 	if (!spec) return;
 
@@ -384,6 +387,13 @@ export function registerPiInbox(pi: InboxPi, connection: InboxAgentConnection, o
 		...NOT_ACTIVE_ON_REGISTRATION,
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
 			wake?.touch();
+			// The lean tool's describe is answered here: the Inbox has no such action.
+			if (options.lean && (params as { action?: unknown }).action === INBOX_DESCRIBE_ACTION) {
+				const of = (params as { of?: unknown }).of;
+				const detail = typeof of === "string" ? inboxActionDetail(connection.tools, of) : null;
+				if (detail === null) throw new Error(`Invalid plannotator_inbox call: describe takes \`of\`, one of ${connection.tools.map((tool) => tool.name).join(", ")}.`);
+				return { content: [{ type: "text", text: detail }], details: {} };
+			}
 			const result = await connection.callTool(params, { sessionId: ctx.sessionManager.getSessionId(), cwd: ctx.cwd, wakes: wake !== null });
 			if (result.isError) throw new Error(result.text);
 			return { content: [{ type: "text", text: result.text }], details: {} };
