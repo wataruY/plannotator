@@ -938,16 +938,20 @@ export function inboxLeanAgentTool(
 
 /**
  * One action's full guidance for the lean agent tool's `describe`: the rules
- * the full tool leads with, the action's line, and each field with its schema
- * and the very description the full tool gives it (Bro mode included). Null
+ * the full tool leads with, the action's line, and each field with this
+ * action's schema and the very description the full tool gives it (a field
+ * several actions share: the first one's, as there; Bro mode included). Null
  * for an action the Inbox does not offer.
  */
 export function inboxActionDetail(tools: readonly InboxToolInfo[], action: string): string | null {
   const tool = tools.find((candidate) => candidate.name === action)
   if (!tool) return null
-  const fields = agentFieldsOf(tool).map(
-    ([name, { description, ...schema }]) => `- ${name} (${agentRequires(tool, name) ? 'required' : 'optional'}) ${JSON.stringify(schema)}${description ? `: ${description}` : ''}`,
-  )
+  const described = new Map<string, unknown>()
+  for (const one of tools) for (const [name, schema] of agentFieldsOf(one)) if (!described.has(name)) described.set(name, schema.description)
+  const fields = agentFieldsOf(tool).map(([name, { description: _own, ...schema }]) => {
+    const description = described.get(name)
+    return `- ${name} (${agentRequires(tool, name) ? 'required' : 'optional'}) ${JSON.stringify(schema)}${description ? `: ${description}` : ''}`
+  })
   return [
     INBOX_AGENT_RULES,
     '',

@@ -71,6 +71,21 @@ describe("inboxActionDetail", () => {
     expect(inboxActionDetail(withBro(INBOX_DEFAULT_TOOLS), "send_message")).toContain(INBOX_BRO_LINE);
   });
 
+  test("every field of every action reads as in the full tool, a shared field with the full tool's one wording, Bro mode off and on", () => {
+    for (const tools of [INBOX_DEFAULT_TOOLS, withBro(INBOX_DEFAULT_TOOLS)]) {
+      const properties = inboxAgentTool(tools)!.inputSchema.properties as Record<string, { description: string }>;
+      for (const tool of tools) {
+        const detail = inboxActionDetail(tools, tool.name)!;
+        for (const field of Object.keys((tool.inputSchema.properties ?? {}) as object)) {
+          if (!properties[field]) continue;
+          const description = properties[field]!.description.replace(/^\([^)]*\) ?/, "");
+          if (description) expect(detail).toContain(`: ${description}`);
+        }
+      }
+    }
+    expect(inboxActionDetail(withBro(INBOX_DEFAULT_TOOLS), "submit_guide")).toContain(INBOX_BRO_LINE);
+  });
+
   test("every field an agent may set on an action is described, none the connection fills", () => {
     for (const tool of INBOX_DEFAULT_TOOLS) {
       const detail = inboxActionDetail(INBOX_DEFAULT_TOOLS, tool.name)!;
