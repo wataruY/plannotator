@@ -391,6 +391,15 @@ export interface PlannotatorConfig {
    */
   inboxReminder?: boolean | Partial<Record<InboxToolHost, boolean>>;
   /**
+   * The lean form of the `plannotator_inbox` tool (Pi only for now): the same
+   * actions, but only their field names in the definition every request
+   * carries, and a `describe` action that answers one action's fields on
+   * demand. `true` / `false` for every host, or one boolean per host.
+   * PLANNOTATOR_INBOX_TOOL_LEAN wins over this key. Read once when a session
+   * starts. Unset: off (the full tool).
+   */
+  inboxToolLean?: boolean | Partial<Record<InboxToolHost, boolean>>;
+  /**
    * The Plannotator Inbox's debug log (`inbox/debug.log` in the data dir), as
    * `PLANNOTATOR_INBOX_DEBUG=1`. Config-only, read when the Inbox starts.
    */
@@ -2434,12 +2443,17 @@ export const INBOX_TOOL_HOSTS: readonly InboxToolHost[] = ["claude-code", "pi", 
  */
 export const INBOX_REMINDER_HOSTS: readonly InboxToolHost[] = ["claude-code", "pi", "opencode"];
 
-/** The PLANNOTATOR_INBOX_TOOL override, or undefined when it does not decide. */
-export function parseInboxToolEnv(env: NodeJS.ProcessEnv = process.env): boolean | undefined {
-  const v = env.PLANNOTATOR_INBOX_TOOL?.trim().toLowerCase();
+/** An Inbox switch's env value: on, off, or undefined when it does not decide. */
+function parseInboxSwitchEnv(value: string | undefined): boolean | undefined {
+  const v = value?.trim().toLowerCase();
   if (v === "1" || v === "true" || v === "on") return true;
   if (v === "0" || v === "false" || v === "off" || v === "disabled") return false;
   return undefined;
+}
+
+/** The PLANNOTATOR_INBOX_TOOL override, or undefined when it does not decide. */
+export function parseInboxToolEnv(env: NodeJS.ProcessEnv = process.env): boolean | undefined {
+  return parseInboxSwitchEnv(env.PLANNOTATOR_INBOX_TOOL);
 }
 
 /**
@@ -2487,6 +2501,29 @@ export function resolveInboxTool(
   host: InboxToolHost,
 ): boolean {
   return parseInboxToolEnv(env) ?? configuredInboxTool(config, host) ?? INBOX_TOOL_DEFAULTS[host];
+}
+
+/** config.inboxToolLean for one host: the shared boolean, the host's own entry, or undefined. */
+export function configuredInboxToolLean(config: PlannotatorConfig, host: InboxToolHost): boolean | undefined {
+  const value = config.inboxToolLean;
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    return parseConfigBoolean((value as Record<string, unknown>)[host]);
+  }
+  return parseConfigBoolean(value);
+}
+
+/**
+ * Resolve whether `host` registers the lean `plannotator_inbox` tool
+ * (inboxLeanAgentTool) instead of the full one. Priority (highest wins):
+ * PLANNOTATOR_INBOX_TOOL_LEAN → config.inboxToolLean (shared or per host) →
+ * off. Hosts call it once per session start, with the tool switch.
+ */
+export function resolveInboxToolLean(
+  config: PlannotatorConfig,
+  env: NodeJS.ProcessEnv,
+  host: InboxToolHost,
+): boolean {
+  return parseInboxSwitchEnv(env.PLANNOTATOR_INBOX_TOOL_LEAN) ?? configuredInboxToolLean(config, host) ?? false;
 }
 
 /** config.inboxReminder for one host: the shared boolean, the host's own entry, or undefined. */
